@@ -52,7 +52,7 @@ export function DataProvider({ token, onUnauthorized, children }) {
   }, [])
   useEffect(() => {
     refresh()
-    const t = setInterval(refresh, 15000)
+    const t = setInterval(() => { if (!document.hidden) refresh() }, 15000)   // tab tersembunyi tidak perlu memuat (banyak tab terbuka); saat tab dibuka lagi, onVis di bawah memuat segera
     const onVis = () => document.visibilityState === 'visible' && refresh()
     document.addEventListener('visibilitychange', onVis)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis) }

@@ -16,8 +16,8 @@ import { Undo2, Save, X, ArrowLeft, Filter } from 'lucide-react'
 const G0 = { container: '', buyer: '' }
 const I0 = { so: '', soItem: '', productCode: '' }
 
-export default function InputData({ groupId, onBack }) {
-  const { rows, groups, applyChanges, ask, finishRows } = useData()
+export default function InputData({ groupId, onBack, tab = false }) { // tab: dibuka di tab baru, jadi "Kembali" = menutup tab
+  const { rows, groups, applyChanges, ask, finishRows, token } = useData()
   const { confirm, dialog } = useConfirm()
   const [f, setF] = useState(G0)              // cari container & buyer (daftar)
   const [fi, setFi] = useState(I0)            // cari SO, SO item, product code (di dalam container)
@@ -36,10 +36,33 @@ export default function InputData({ groupId, onBack }) {
   // Live: kursor admin + isian yang BELUM di-Submit dikirim (tertunda 0,35 dtk, denyut 6 dtk) agar tampilan live menunjukkannya langsung
   const [cursor, setCursor] = useState(null), pres = useRef({})
   pres.current = { groupId: openId, rowId: cursor?.rowId, key: cursor?.key, editing: !!cursor?.editing, draft }
-  const kirimPres = () => { if (pres.current.groupId) ask('livePresence', pres.current, true) }
-  useEffect(() => { if (!openId) return; const t = setTimeout(kirimPres, 350); return () => clearTimeout(t) }, [draft, cursor?.rowId, cursor?.key, cursor?.editing, openId])
+  // act = aktivitas NYATA di tab yang sedang dipakai (fokus, klik, ketik, pindah sel). Live meeting mengikuti container dengan aktivitas terakhir;
+  // denyut berkala (act = false) hanya menjaga isian belum-Submit tetap terlihat, jadi beberapa tab Input terbuka tidak membuat live berpindah-pindah.
+  const tabDipakai = () => !document.hidden && document.hasFocus()
+  const kirimPres = (act = false) => { if (pres.current.groupId) ask('livePresence', { ...pres.current, act: act === true && tabDipakai() }, true) }
+  useEffect(() => { if (!openId) return; const t = setTimeout(() => kirimPres(true), 350); return () => clearTimeout(t) }, [draft, cursor?.rowId, cursor?.key, cursor?.editing, openId])
+  useEffect(() => { // tab ditutup / dimuat ulang: React tidak sempat membersihkan, jadi pamit ke server (keepalive) agar live tidak tertahan di container yang sudah ditutup
+    if (!openId) return
+    const pamit = () => { try { fetch('/api/act', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ action: 'livePresence', groupId: openId, clear: true }) }).catch(() => {}) } catch { /* abaikan */ } }
+    window.addEventListener('pagehide', pamit); return () => window.removeEventListener('pagehide', pamit)
+  }, [openId, token])
+  useEffect(() => { // pindah ke tab ini / klik / ketik di tab ini = host sedang mengerjakan container ini
+    if (!openId) return
+    let akhir = 0
+    const aktif = () => { const n = Date.now(); if (n - akhir < 1500) return; akhir = n; kirimPres(true) }
+    window.addEventListener('focus', aktif); document.addEventListener('visibilitychange', aktif)
+    window.addEventListener('pointerdown', aktif, true); window.addEventListener('keydown', aktif, true)
+    return () => { window.removeEventListener('focus', aktif); document.removeEventListener('visibilitychange', aktif); window.removeEventListener('pointerdown', aktif, true); window.removeEventListener('keydown', aktif, true) }
+  }, [openId])
   useEffect(() => { if (!openId) return; const h = setInterval(kirimPres, 6000); return () => { clearInterval(h); ask('livePresence', { groupId: openId, clear: true }, true) } }, [openId])
   const changed = Object.keys(draft).length
+  const keluarOk = useRef(false)   // true = keluar sudah dikonfirmasi pengguna, jadi peringatan browser tidak perlu muncul lagi
+  useEffect(() => { // isian yang belum di-Submit tidak ikut tersimpan: beri peringatan bila tab / halaman ditutup begitu saja
+    if (!changed) return
+    keluarOk.current = false
+    const h = (e) => { if (keluarOk.current) return; e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h)
+  }, [changed > 0])
   const getValue = (r, k) => draft[r.id]?.[k] ?? r[k]
 
   const change = (id, k, v) => {
@@ -81,7 +104,7 @@ export default function InputData({ groupId, onBack }) {
       const ok = await confirm({ title: 'Keluar tanpa menyimpan?', message: `${changed} baris yang sudah diisi belum di-Submit dan akan dibuang.`, confirmLabel: 'Buang perubahan', danger: true })
       if (!ok) return
     }
-    reset(); onBack ? onBack() : setOpenId(null); setFi(I0); setMsg('')
+    keluarOk.current = true; reset(); onBack ? onBack() : setOpenId(null); setFi(I0); setMsg('')
   }
 
   // satu halaman penuh tanpa scroll halaman: hanya tabel yang bisa digulir
@@ -101,7 +124,7 @@ export default function InputData({ groupId, onBack }) {
     const ok = await finishRows(open.id, i.ids)
     if (!ok) return setMsg('Gagal memindahkan SO. Tidak ada yang diubah, coba lagi.')
     setMsg(`SO ${so} (${i.total} baris) dipindahkan ke Barang Jadi.`)
-    if (i.containerKosong) { reset(); onBack ? onBack() : setOpenId(null) }
+    if (i.containerKosong) { keluarOk.current = true; reset(); onBack ? onBack() : setOpenId(null) }
   }
   const soActions = [{ key: 'fg', label: 'Simpan ke list Barang Jadi', icon: <PackageCheck size={14} />, title: 'Pindahkan semua baris SO ini ke list Barang Jadi (tab Barang Jadi di Monitoring)', onClick: keBarangJadi }]
 
@@ -111,7 +134,7 @@ export default function InputData({ groupId, onBack }) {
     return (
       <div className="fillpage">
         <div className="toolbar wrap">
-          <button className="btn" onClick={back}><ArrowLeft size={15} /> Kembali</button>
+          <button className="btn" onClick={back} title={tab ? 'Tutup tab ini dan kembali ke tab Monitoring' : undefined}>{tab ? <X size={15} /> : <ArrowLeft size={15} />} {tab ? 'Tutup tab' : 'Kembali'}</button>
           <h2 style={{ margin: 0 }}>Input Data · Container {open.container} <small>Buyer {open.buyer || '-'}</small><Bantuan topik="input" /></h2>
           <span className="spacer" />
           <button className="btn" onClick={undo} disabled={!history.length}><Undo2 size={15} /> Undo</button>

@@ -15,15 +15,15 @@ import { useFill } from '../utils/useFill.js'
 import NotulenGabungan from '../components/NotulenGabungan.jsx'
 import PantauAbsensi from '../components/PantauAbsensi.jsx'
 import LiveDialog from '../components/LiveDialog.jsx'
-import InputData from './InputData.jsx'
 import PindahData from './PindahData.jsx'
 import Notulen from '../components/Notulen.jsx'
+import { bukaTab, tabTunda, urlMeeting } from '../utils/tabBaru.js'
 
 const G0 = { container: '', buyer: '' }
 const I0 = { so: '', soItem: '', productCode: '' }
 
 export default function Monitoring({ by }) {
-  const { rows, groups, backups, finished, removeGroup, updateGroup, applyChanges, refresh, clearLabels } = useData()
+  const { rows, groups, backups, finished, removeGroup, updateGroup, applyChanges, refresh, clearLabels, ask } = useData()
   useFill()   // hanya tabel yang punya scroll
   const [tab, setTabState] = useState(() => { try { return sessionStorage.getItem('pl_mon_tab') || 'all' } catch { return 'all' } }) // coads | all | pulih
   const setTab = (t) => { setTabState(t); setMsg(''); try { sessionStorage.setItem('pl_mon_tab', t) } catch { /* mode privat */ } }
@@ -33,10 +33,10 @@ export default function Monitoring({ by }) {
   const [fi, setFi] = useState(I0)
   const [openId, setOpenId] = useState(null)
   const [msg, setMsg] = useState('')
-  const [inputId, setInputId] = useState(null), [moveId, setMoveId] = useState(null)
+  const [moveId, setMoveId] = useState(null)
   const [nt, setNt] = useState(false)
   const { jump, setJump } = useUi()
-  useEffect(() => { if (jump) { setInputId(null); setNt(false); setOpenId(jump.groupId); setFi({ ...I0, so: jump.so || '' }); setJump(null) } }, [jump])
+  useEffect(() => { if (jump) { setNt(false); setOpenId(jump.groupId); setFi({ ...I0, so: jump.so || '' }); setJump(null) } }, [jump])
   const calcRef = useRef(null) // fungsi hitung rumus dari tabel, dipakai notulen
   const canDelete = true
   const open = groups.find((g) => g.id === openId)
@@ -44,6 +44,18 @@ export default function Monitoring({ by }) {
     if (!openId) return
     const t = setInterval(() => { if (!document.hidden) refresh() }, 4000); return () => clearInterval(t)
   }, [openId])
+
+  // Tombol Live: buka LIVE MEETING di tab baru (link otomatis yang mengikuti container yang sedang dibuka host di halaman Input)
+  const liveMeeting = async () => {
+    const tab = tabTunda('Membuka live meeting…')   // dibuka sekarang (masih dalam klik) agar tidak diblokir pop-up; alamat diisi setelah token didapat
+    let l = await ask('liveMeetingLink', {})
+    if (l && !l.enabled) {
+      const ok = await confirm({ title: 'Aktifkan link live meeting?', message: 'Link live meeting sedang dinonaktifkan, jadi tampilannya tidak bisa dibuka. Aktifkan lagi sekarang?', confirmLabel: 'Aktifkan' })
+      l = ok ? await ask('liveMeetingLink', { enabled: true }) : null
+    }
+    if (!l) return tab.batal()   // gagal (pesan kesalahan sudah tampil) atau tidak jadi diaktifkan
+    tab.ke(urlMeeting(l.token))
+  }
 
   const del = async (g) => {
     const n = rows.filter((r) => r.groupId === g.id).length
@@ -57,7 +69,6 @@ export default function Monitoring({ by }) {
     setMsg(`Container ${g.container} sudah dihapus. Cadangan otomatis tersimpan; bisa dipulihkan dari menu Upload Excel atau Cadangan Data.`)
   }
 
-  if (inputId) return <InputData groupId={inputId} onBack={() => setInputId(null)} />
   if (moveId) return <PindahData groupId={moveId} onBack={() => setMoveId(null)} />
 
   // ---- Isi tabel satu parent group ----
@@ -106,8 +117,8 @@ export default function Monitoring({ by }) {
         empty={tab === 'coads' && !nCo ? 'Belum ada packing list CO ADS.' : groups.length ? 'Tidak ada packing list yang cocok.' : 'Belum ada data.'}
         actions={(g) => (
           <>
-            <button className="btn sm primary" onClick={() => setInputId(g.id)}><PencilLine size={14} /> Input</button>
-            <button className="btn sm" onClick={() => setOpenId(g.id)} title="Tampilan live (hanya lihat, ter-update otomatis)"><Radio size={14} /> Live</button>
+            <button className="btn sm primary" onClick={() => bukaTab('input', g.id)} title="Buka tabel Input container ini di tab baru"><PencilLine size={14} /> Input</button>
+            <button className="btn sm" onClick={liveMeeting} title="Buka live meeting di tab baru (otomatis mengikuti container yang sedang dibuka host di Input)"><Radio size={14} /> Live</button>
             {groups.length > 1 && <button className="btn sm" onClick={() => setMoveId(g.id)} title="Masukkan data lama dari container ini ke container baru (pilih baris)"><ArrowRightLeft size={14} /> Pindah data</button>}
             {rows.some((r) => r.groupId === g.id && r.label) && <button className="btn sm" onClick={() => clearLabels(g.id)} title="Hapus label OLD / NEW di container ini"><Tag size={14} /> Hapus label</button>}
             {canDelete && <button className="btn sm danger" onClick={() => del(g)}><Trash2 size={14} /> Delete</button>}

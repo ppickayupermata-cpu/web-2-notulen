@@ -1,4 +1,5 @@
 import { getSql, ensureDb, send, fail, clip } from './_lib.js'
+import { pilihContainer } from './_live.js'
 
 // Tampilan LIVE read-only (PUBLIK, tanpa login): siapa pun yang memegang link (token) bisa MELIHAT isi satu container.
 // Dua jenis link: ?t=TOKEN = satu container tetap; ?m=TOKEN = LIVE MEETING, otomatis berpindah ke container yang sedang dibuka host (PPIC).
@@ -25,12 +26,11 @@ export default async function handler(req, res) {
       const [lg] = await db`select enabled, last_group_id, last_at from live_global where token = ${m}`
       if (!lg) return send(res, 404, { error: 'Link live meeting tidak ditemukan atau sudah diganti.' })
       if (!lg.enabled) return send(res, 403, { error: 'Link live meeting dinonaktifkan oleh admin.' })
-      const [p] = await db`select group_id, editor, row_id, col, editing, draft, at, (at > now() - interval '20 seconds') as fresh from live_presence order by at desc limit 1`
-      // container terbaru: denyut host terakhir, atau container yang baru ditinggalkan host (mana yang lebih baru)
-      const gid = p && (!lg.last_at || new Date(p.at) > new Date(lg.last_at)) ? p.group_id : (lg.last_group_id || p?.group_id)
+      const pres = await db`select group_id, editor, row_id, col, editing, draft, at, act_at from live_presence`
+      const { gid, presence: p } = pilihContainer(pres, lg)   // container yang TERAKHIR DIKERJAKAN host, bukan yang denyutnya terbaru (lihat _live.js)
       const [g] = gid ? await db`select id, container, buyer, packing_list_no, ship_date, status, kind from groups where id = ${gid}` : []
       if (!g) return send(res, 200, { meeting: true, waiting: true, group: null, rows: [], presence: null, now: new Date().toISOString() })
-      return send(res, 200, await muat(db, g, p && p.fresh && p.group_id === g.id ? p : null, { meeting: true }))
+      return send(res, 200, await muat(db, g, p, { meeting: true }))
     }
     const t = clip(qs.get('t'), 40)
     if (!/^[a-z0-9]{8,40}$/i.test(t)) return send(res, 404, { error: 'Link live tidak valid.' })

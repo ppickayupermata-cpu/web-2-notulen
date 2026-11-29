@@ -62,8 +62,8 @@ export default async function handler(req, res) {
       }
       case 'livePresence': { // admin yang sedang di halaman Input: kursor + isian yang BELUM di-Submit; tampilan live menunjukkannya langsung (kedaluwarsa 20 detik tanpa denyut)
         const gid = String(b.groupId || '')
-        if (b.clear) { // host meninggalkan container: ingat sebagai container terakhir untuk link live meeting
-          await db`update live_global set last_group_id = ${gid}, last_at = now() where id = 'main'`
+        if (b.clear) { // host meninggalkan container: ingat sebagai container terakhir HANYA bila tidak ada tab Input lain yang masih aktif (kalau ada, live tetap di sana)
+          await db`update live_global set last_group_id = ${gid}, last_at = now() where id = 'main' and not exists (select 1 from live_presence where group_id <> ${gid} and at > now() - interval '20 seconds')`
           await db`delete from live_presence where group_id = ${gid}`; return send(res, 200, { ok: true })
         }
         const [g] = await db`select id from groups where id = ${gid}`
@@ -74,8 +74,9 @@ export default async function handler(req, res) {
           for (const [k, v] of Object.entries(ch || {})) if (n < 3000 && (EDIT.has(k) || /^x\d{1,2}$/.test(k))) { p[k] = clip(v, k === 'ket' ? 300 : 80); n++ }
           if (Object.keys(p).length) draft[String(rid).slice(0, 60)] = p
         }
-        await db`insert into live_presence(group_id, editor, row_id, col, editing, draft, at) values (${gid}, ${user.username}, ${b.rowId ? String(b.rowId).slice(0, 60) : null}, ${b.key ? String(b.key).slice(0, 30) : null}, ${!!b.editing}, ${JSON.stringify(draft)}::jsonb, now())
-                  on conflict (group_id) do update set editor = excluded.editor, row_id = excluded.row_id, col = excluded.col, editing = excluded.editing, draft = excluded.draft, at = excluded.at`
+        await db`insert into live_presence(group_id, editor, row_id, col, editing, draft, at, act_at) values (${gid}, ${user.username}, ${b.rowId ? String(b.rowId).slice(0, 60) : null}, ${b.key ? String(b.key).slice(0, 30) : null}, ${!!b.editing}, ${JSON.stringify(draft)}::jsonb, now(), now())
+                  on conflict (group_id) do update set editor = excluded.editor, row_id = excluded.row_id, col = excluded.col, editing = excluded.editing, draft = excluded.draft, at = excluded.at,
+                    act_at = case when ${!!b.act} then now() else live_presence.act_at end`   // baris baru (container baru dibuka) = aktivitas; selanjutnya hanya act (aktivitas nyata di tab yang sedang dipakai) yang mengubah act_at, denyut berkala tidak
         return send(res, 200, { ok: true })
       }
       case 'snapshotNow': { await snapshot(db, 'manual', user.username); return send(res, 200, { ok: true }) }

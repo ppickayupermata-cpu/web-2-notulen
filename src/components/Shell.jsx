@@ -68,7 +68,7 @@ export default function Shell({ user, onLogout }) {
       ]} />}
       {fs && navFs && <div className="fs-backdrop" onClick={() => setNavFs(false)} />}
       <div className="body">
-        <Sidebar page={page} setPage={(p) => { setPage(p); if (fs) setNavFs(false) }} open={fs ? navFs : nav} />
+        <Sidebar page={page} setPage={(p) => { setPage(p); if (fs) setNavFs(false) }} onTab={() => fs && setNavFs(false)} open={fs ? navFs : nav} />
         <main className="content">
           {error && <div className="banner">{error}<button onClick={clearError} title="Tutup">×</button></div>}
           {notice && <div className="banner info">{notice}<button onClick={clearNotice} title="Tutup">×</button></div>}

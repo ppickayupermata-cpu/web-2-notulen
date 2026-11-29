@@ -2,12 +2,19 @@ import { useEffect, useState } from 'react'
 import Login from './components/Login.jsx'
 import Shell from './components/Shell.jsx'
 import { DataProvider } from './context/DataContext.jsx'
+import TabBaru from './components/TabBaru.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { lapor } from './utils/lapor.js'
+import { ambilTitipan, bacaHalaman } from './utils/tabBaru.js'
 
 export default function App() {
   const [user, setUserState] = useState(() => {
-    try { const u = JSON.parse(sessionStorage.getItem('pl_user')); return u?.token ? u : null } catch { return null }
+    try { const u = JSON.parse(sessionStorage.getItem('pl_user')); if (u?.token) return u } catch { /* abaikan */ }
+    try { // tab baru (Input, Upload, dst.) yang tidak membawa sesi: ambil titipan sesi dari tab yang membukanya
+      const t = ambilTitipan(), u = t && JSON.parse(t)
+      if (u?.token) { sessionStorage.setItem('pl_user', t); return u }
+    } catch { /* abaikan */ }
+    return null
   })
   const [notice, setNotice] = useState('')
   const setUser = (u, n = '') => {
@@ -20,10 +27,11 @@ export default function App() {
     window.addEventListener('error', a); window.addEventListener('unhandledrejection', b)
     return () => { window.removeEventListener('error', a); window.removeEventListener('unhandledrejection', b) }
   }, [user?.token])
+  const hal = bacaHalaman() // /?p=input&g=... dst.: halaman kosong di tab baru (lihat utils/tabBaru.js)
   if (!user) return <Login onLogin={(u) => setUser(u)} notice={notice} />
   return (
     <DataProvider key={user.username} token={user.token} onUnauthorized={() => setUser(null, 'Sesi habis. Silakan login lagi.')}>
-      <ErrorBoundary onError={(e, w) => lapor(user.token, e, w)}><Shell user={user} onLogout={() => setUser(null)} /></ErrorBoundary>
+      <ErrorBoundary onError={(e, w) => lapor(user.token, e, w)}>{hal ? <TabBaru user={user} {...hal} /> : <Shell user={user} onLogout={() => setUser(null)} />}</ErrorBoundary>
     </DataProvider>
   )
 }
