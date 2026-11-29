@@ -1,7 +1,7 @@
 // Halaman yang dibuka di TAB BARU (halaman kosong berisi hanya fitur itu, tanpa sidebar).
-// Alamat: /?p=<halaman>[&g=<id container>]  (p = input | upload | delete | log | cadangan).
+// Alamat: /?p=<halaman>[&g=<id container>]  (p = input | upload | delete | log | cadangan | live).
 // Tab baru dibuat dari klik (window.open), jadi tidak ada yang memuat ulang atau meninggalkan tab Monitoring.
-export const HALAMAN = { input: 'Input Data', upload: 'Upload Excel', delete: 'Hapus Data', log: 'Riwayat', cadangan: 'Cadangan Data' }
+export const HALAMAN = { input: 'Input Data', upload: 'Upload Excel', delete: 'Hapus Data', log: 'Riwayat', cadangan: 'Cadangan Data', live: 'Live Meeting' }
 
 const TITIP = 'pl_titip', TTL = 15000
 const ada = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
@@ -38,22 +38,14 @@ const titipkan = () => {
   } catch { /* mode privat */ }
 }
 
-// Buka halaman di tab baru. Bila pop-up diblokir browser, halaman dibuka di tab ini saja.
+// Buka halaman di tab baru lewat klik tautan target=_blank (bukan window.open): tidak bergantung pada nilai kembalian window.open, yang kosong
+// di sebagian browser (privasi ketat, ekstensi) walau tab sebenarnya terbuka, dan tidak dianggap pop-up karena berasal dari klik pengguna.
+// rel="opener": sesi login ikut tersalin ke tab baru (sessionStorage); titipan di localStorage menjadi cadangannya.
 export function bukaTab(p, g = '') {
-  const url = urlTab(p, g)
   titipkan()
-  if (!window.open(url, '_blank')) location.assign(url)
-}
-
-// Tab baru yang tujuannya baru diketahui setelah menunggu server (mis. token live meeting). Tab dibuka SEKARANG, selagi masih
-// dalam klik, supaya tidak diblokir pop-up; alamatnya diisi kemudian lewat ke(url), atau ditutup lewat batal().
-export function tabTunda(teks = 'Membuka…') {
-  const w = window.open('', '_blank')
-  try { if (w) { w.document.title = teks; w.document.body.textContent = teks } } catch { /* abaikan */ }
-  return {
-    ke: (url) => { if (w && !w.closed) w.location.href = url; else location.assign(url) },
-    batal: () => { try { w?.close() } catch { /* abaikan */ } },
-  }
+  const a = document.createElement('a')
+  a.href = urlTab(p, g); a.target = '_blank'; a.rel = 'opener'; a.style.display = 'none'
+  document.body.appendChild(a); a.click(); a.remove()
 }
 
 // Menutup tab ini. Tab yang dibuka dari klik bisa ditutup; bila browser menolak (mis. halaman dibuka langsung dari alamat), kembali ke aplikasi.

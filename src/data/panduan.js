@@ -45,7 +45,7 @@ export const TOPIK = [
     ],
     cara: [
       '**Klik 2x** pada Container, Buyer, Packing List No, Ship Date, atau Status untuk mengubahnya langsung. **Enter** menyimpan, **Esc** membatalkan.',
-      '**Input**: membuka tabel isian container di tab baru. **Live**: membuka **live meeting** di tab baru, tampilan hanya-lihat yang otomatis mengikuti container yang sedang Anda buka di Input (bila link live meeting sedang dinonaktifkan, Anda ditanya apakah mau mengaktifkannya).',
+      '**Input**: membuka tabel isian container di tab baru. **Live**: membuka **live meeting** di tab baru, tampilan hanya-lihat yang otomatis mengikuti container yang sedang Anda buka di Input (bila link live meeting sedang dinonaktifkan, tab itu menawarkan **Aktifkan dan buka**).',
       '**Pindah data**: memasukkan data container lama ke container baru (lihat topik Pindah data). **Hapus label**: muncul bila container punya label old/new. **Delete**: menghapus container (cadangan dibuat otomatis).',
       'Tombol di kanan atas: **Absensi & Meeting** dan **Gabungkan notulen**.',
     ],
@@ -271,7 +271,7 @@ export const TOPIK = [
       '**Peserta tidak muncul di notulen.** Pastikan Meeting dimulai, peserta sudah **dikonfirmasi** (atau aktifkan Konfirmasi absen otomatis), lalu klik **Peserta terbaru**.',
       '**Daftar hadir kosong di hari Rabu.** Itu reset mingguan (Rabu 00.00 WIB). Nonaktifkan lewat **Reset absensi mingguan** bila tidak diinginkan.',
       '**Live tidak berpindah container.** Pakai **Link live meeting**, bukan link per container, dan pastikan Anda membuka halaman **Input**. Live hanya berpindah setelah ada klik / ketik / pindah tab di container lain.',
-      '**Tab baru tidak terbuka.** Izinkan pop-up untuk situs ini di browser (bila diblokir, halamannya dibuka di tab yang sama). **Tab baru minta login:** login sekali di tab itu.',
+      '**Tab baru tidak terbuka.** Pastikan browser tidak memblokir tab baru untuk situs ini (cek ikon di sisi kanan address bar). **Tab baru minta login:** login sekali di tab itu.',
       '**Muncul "Terjadi kesalahan tak terduga".** Data aman di server. Klik **Muat ulang**; bila berulang, klik **Rincian** dan sampaikan ke admin.',
     ],
   },

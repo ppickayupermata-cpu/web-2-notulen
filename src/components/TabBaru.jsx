@@ -9,7 +9,29 @@ import UploadExcel from '../pages/UploadExcel.jsx'
 import DeleteData from '../pages/DeleteData.jsx'
 import Riwayat from '../pages/Riwayat.jsx'
 import Cadangan from '../pages/Cadangan.jsx'
-import { HALAMAN, tutupTab } from '../utils/tabBaru.js'
+import { HALAMAN, tutupTab, urlMeeting } from '../utils/tabBaru.js'
+
+// Tab "Live" dari tombol Live di Monitoring: mengambil link live meeting lalu langsung pindah ke sana (/?meeting=TOKEN).
+// Tab dibuka lebih dulu (klik sungguhan), baru token diambil, jadi tidak ada pop-up yang diblokir. Link nonaktif tidak diaktifkan diam-diam.
+function BukaLive() {
+  const { ask } = useData()
+  const [st, setSt] = useState('muat')   // muat | mati | gagal
+  const coba = async (aktifkan) => {
+    setSt('muat')
+    const l = await ask('liveMeetingLink', aktifkan ? { enabled: true } : {}, true)
+    if (!l) return setSt('gagal')
+    if (!l.enabled) return setSt('mati')
+    location.replace(urlMeeting(l.token))
+  }
+  useEffect(() => { coba(false) }, [])
+  return (
+    <div className="empty">
+      {st === 'muat' && 'Membuka live meeting…'}
+      {st === 'gagal' && <>Gagal mengambil link live meeting. <button className="btn" onClick={() => coba(false)}>Coba lagi</button></>}
+      {st === 'mati' && <>Link live meeting sedang dinonaktifkan, jadi tampilannya tidak bisa dibuka.<br /><br /><button className="btn primary" onClick={() => coba(true)}>Aktifkan dan buka</button></>}
+    </div>
+  )
+}
 
 // Halaman kosong di TAB BARU: hanya satu fitur (Input container, Upload Excel, Hapus Data, Riwayat, atau Cadangan Data), tanpa sidebar.
 // Dibuka dari Monitoring / sidebar lewat utils/tabBaru.js (alamat /?p=...&g=...). Data memakai server yang sama dengan tab Monitoring.
@@ -53,6 +75,7 @@ export default function TabBaru({ user, p, g }) {
                 <><div className="empty">Container tidak ditemukan. Mungkin sudah dihapus, atau semua SO-nya sudah dipindahkan ke Barang Jadi.</div>
                   <div className="toolbar"><button className="btn" onClick={tutupTab}><X size={15} /> Tutup tab</button></div></>
               ))}
+              {p === 'live' && <BukaLive />}
               {p === 'upload' && <UploadExcel by={user.username} />}
               {p === 'delete' && <DeleteData by={user.username} />}
               {p === 'log' && <Riwayat />}

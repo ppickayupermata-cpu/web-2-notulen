@@ -17,13 +17,13 @@ import PantauAbsensi from '../components/PantauAbsensi.jsx'
 import LiveDialog from '../components/LiveDialog.jsx'
 import PindahData from './PindahData.jsx'
 import Notulen from '../components/Notulen.jsx'
-import { bukaTab, tabTunda, urlMeeting } from '../utils/tabBaru.js'
+import { bukaTab } from '../utils/tabBaru.js'
 
 const G0 = { container: '', buyer: '' }
 const I0 = { so: '', soItem: '', productCode: '' }
 
 export default function Monitoring({ by }) {
-  const { rows, groups, backups, finished, removeGroup, updateGroup, applyChanges, refresh, clearLabels, ask } = useData()
+  const { rows, groups, backups, finished, removeGroup, updateGroup, applyChanges, refresh, clearLabels } = useData()
   useFill()   // hanya tabel yang punya scroll
   const [tab, setTabState] = useState(() => { try { return sessionStorage.getItem('pl_mon_tab') || 'all' } catch { return 'all' } }) // coads | all | pulih
   const setTab = (t) => { setTabState(t); setMsg(''); try { sessionStorage.setItem('pl_mon_tab', t) } catch { /* mode privat */ } }
@@ -44,18 +44,6 @@ export default function Monitoring({ by }) {
     if (!openId) return
     const t = setInterval(() => { if (!document.hidden) refresh() }, 4000); return () => clearInterval(t)
   }, [openId])
-
-  // Tombol Live: buka LIVE MEETING di tab baru (link otomatis yang mengikuti container yang sedang dibuka host di halaman Input)
-  const liveMeeting = async () => {
-    const tab = tabTunda('Membuka live meeting…')   // dibuka sekarang (masih dalam klik) agar tidak diblokir pop-up; alamat diisi setelah token didapat
-    let l = await ask('liveMeetingLink', {})
-    if (l && !l.enabled) {
-      const ok = await confirm({ title: 'Aktifkan link live meeting?', message: 'Link live meeting sedang dinonaktifkan, jadi tampilannya tidak bisa dibuka. Aktifkan lagi sekarang?', confirmLabel: 'Aktifkan' })
-      l = ok ? await ask('liveMeetingLink', { enabled: true }) : null
-    }
-    if (!l) return tab.batal()   // gagal (pesan kesalahan sudah tampil) atau tidak jadi diaktifkan
-    tab.ke(urlMeeting(l.token))
-  }
 
   const del = async (g) => {
     const n = rows.filter((r) => r.groupId === g.id).length
@@ -118,7 +106,7 @@ export default function Monitoring({ by }) {
         actions={(g) => (
           <>
             <button className="btn sm primary" onClick={() => bukaTab('input', g.id)} title="Buka tabel Input container ini di tab baru"><PencilLine size={14} /> Input</button>
-            <button className="btn sm" onClick={liveMeeting} title="Buka live meeting di tab baru (otomatis mengikuti container yang sedang dibuka host di Input)"><Radio size={14} /> Live</button>
+            <button className="btn sm" onClick={() => bukaTab('live')} title="Buka live meeting di tab baru (otomatis mengikuti container yang sedang dibuka host di Input)"><Radio size={14} /> Live</button>
             {groups.length > 1 && <button className="btn sm" onClick={() => setMoveId(g.id)} title="Masukkan data lama dari container ini ke container baru (pilih baris)"><ArrowRightLeft size={14} /> Pindah data</button>}
             {rows.some((r) => r.groupId === g.id && r.label) && <button className="btn sm" onClick={() => clearLabels(g.id)} title="Hapus label OLD / NEW di container ini"><Tag size={14} /> Hapus label</button>}
             {canDelete && <button className="btn sm danger" onClick={() => del(g)}><Trash2 size={14} /> Delete</button>}
