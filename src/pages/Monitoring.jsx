@@ -25,7 +25,7 @@ const G0 = { container: '', buyer: '' }
 const I0 = { so: '', soItem: '', productCode: '' }
 
 export default function Monitoring({ by }) {
-  const { rows, groups, backups, finished, removeGroup, updateGroup, applyChanges, refresh, clearLabels, closedGroups, closeGroups } = useData()
+  const { rows, groups, backups, finished, removeGroup, updateGroup, applyChanges, refresh, clearLabels, closedGroups, closeRows } = useData()
   useFill()   // hanya tabel yang punya scroll
   const [tab, setTabState] = useState(() => { try { return sessionStorage.getItem('pl_mon_tab') || 'all' } catch { return 'all' } }) // coads | all | pulih
   const setTab = (t) => { setTabState(t); setMsg(''); try { sessionStorage.setItem('pl_mon_tab', t) } catch { /* mode privat */ } }
@@ -119,8 +119,8 @@ export default function Monitoring({ by }) {
           </>
         )}
       />
-      {closeId && <CloseDialog first={groups.find((g) => g.id === closeId)} groups={[...groups].reverse().filter((g) => !isCoAds(g))} onClose={() => setCloseId(null)}
-        onMove={async (ids) => { setCloseId(null); if (await closeGroups(ids)) setMsg(`${ids.length} container dipindahkan ke Close.`) }} />}
+      {closeId && <CloseDialog group={groups.find((g) => g.id === closeId)} rows={rows.filter((r) => r.groupId === closeId)} onClose={() => setCloseId(null)}
+        onMove={async (ids) => { const c = groups.find((g) => g.id === closeId)?.container; setCloseId(null); if (await closeRows(ids)) setMsg(`${ids.length} baris dari Container ${c} dipindahkan ke Close.`) }} />}
       {ng && <NotulenGabungan groups={groups} rows={rows} onClose={() => setNg(false)} />}
       {pa && <PantauAbsensi onClose={() => setPa(false)} />}
       {dialog}

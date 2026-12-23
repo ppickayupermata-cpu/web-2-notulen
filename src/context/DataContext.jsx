@@ -111,17 +111,19 @@ export function DataProvider({ token, onUnauthorized, children }) {
   }
   const removeLogs = (ids) => act('removeLogs', { ids })
 
-  const closeGroups = (ids) => act('closeGroups', { ids })
-  const openGroups = (ids) => act('openGroups', { ids })
-  // container yang di-Close dipisah: tidak ikut muncul di Monitoring, Upload, Hapus Data, pencarian, dll.
+  const closeRows = (ids) => act('closeRows', { ids })
+  const openRows = (ids) => act('openRows', { ids })
+  // isi yang di-Close dipisah: tidak ikut muncul di Monitoring, Upload, Hapus Data, pencarian, dll.
+  // Container yang semua isinya di Close hilang dari Monitoring; yang sebagian tetap ada di keduanya.
   const view = useMemo(() => {
-    const shut = new Set(db.groups.filter((g) => g.closedAt).map((g) => g.id))
-    return { ...db, groups: db.groups.filter((g) => !g.closedAt), rows: db.rows.filter((r) => !shut.has(r.groupId)), closedGroups: db.groups.filter((g) => g.closedAt), closedRows: db.rows.filter((r) => shut.has(r.groupId)) }
+    const rows = db.rows.filter((r) => !r.closedAt), closedRows = db.rows.filter((r) => r.closedAt)
+    const aktif = new Set(rows.map((r) => r.groupId)), tutup = new Set(closedRows.map((r) => r.groupId))
+    return { ...db, rows, closedRows, groups: db.groups.filter((g) => aktif.has(g.id) || !tutup.has(g.id)), closedGroups: db.groups.filter((g) => tutup.has(g.id)) }
   }, [db])
 
   return (
     <Ctx.Provider value={{
-      ...view, closeGroups, openGroups, token, loading, error, clearError: () => setError(''), refresh, ask, saving, lastSaved, notice, clearNotice: () => setNotice(''),
+      ...view, closeRows, openRows, token, loading, error, clearError: () => setError(''), refresh, ask, saving, lastSaved, notice, clearNotice: () => setNotice(''),
       applyChanges, updateGroup, addRows, mergeRows, moveRows, finishRows, unfinishRows, finishedRows, clearLabels, backupInfo, snapshotInfo, restoreBackup, dropBackup, cellHistory, snapshotNow, dropSnapshot, restoreSnapshot, addGroup, removeGroup, removeRows, addSchedules, removeSchedule, setSettings, removeLogs,
     }}>
       {children}

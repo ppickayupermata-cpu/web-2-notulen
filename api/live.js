@@ -7,7 +7,7 @@ import { pilihContainer } from './_live.js'
 const KEYS = ['productCode', 'productName', 'po', 'so', 'soItem', 'material', 'type', 'size', 'qty', 'uom', 'group', 'no', 'area', 'target', 'ket', 'kirim']
 
 async function muat(db, g, pr, extra = {}) {
-  const rows = await db`select id, data from rows where group_id = ${g.id} order by seq`
+  const rows = await db`select id, data from rows where group_id = ${g.id} and closed_at is null order by seq`
   return {
     group: { container: g.container, buyer: g.buyer, packingListNo: g.packing_list_no, shipDate: g.ship_date, status: g.status, kind: g.kind || '' },
     rows: rows.map((r) => { const o = { id: r.id, packed: !!r.data.packed }; KEYS.forEach((k) => { o[k] = r.data[k] ?? '' }); return o }),
