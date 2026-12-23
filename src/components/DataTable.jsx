@@ -71,8 +71,11 @@ export default function DataTable({ rows, cols: baseCols, editable = [], editing
   // SO berbeda dipisah menjadi tabel sendiri-sendiri (urut sesuai kemunculan pertama); urutan kolom (sort) berlaku di dalam tiap SO
   const bySo = new Map(); kept.forEach((r) => { const k = String(r.so ?? '').trim() || '(tanpa SO)'; bySo.set(k, [...(bySo.get(k) || []), r]) })
   const cmp = sort && ((a, b) => String(calc(a, sort.key)).localeCompare(String(calc(b, sort.key)), 'id', { numeric: true }) * sort.dir)
-  const vis = [...bySo.values()].flatMap((g) => (cmp ? [...g].sort(cmp) : g))
-  const segs = []; for (const [so, g] of bySo) { const st = segs.length ? segs.at(-1).end : 0; segs.push({ so, start: st, end: st + g.length }) }
+  // di tabel yang punya tombol packing: baris terpacking turun ke bawah, SO yang sudah terpacking semua turun ke paling bawah
+  const sink = (g) => (onPack ? [...g].sort((a, b) => !!a.packed - !!b.packed) : g)
+  const soList = [...bySo]; if (onPack) soList.sort((a, b) => a[1].every((r) => r.packed) - b[1].every((r) => r.packed))
+  const vis = soList.flatMap(([, g]) => sink(cmp ? [...g].sort(cmp) : g))
+  const segs = []; for (const [so, g] of soList) { const st = segs.length ? segs.at(-1).end : 0; segs.push({ so, start: st, end: st + g.length }) }
   // Semua hook di atas baris return awal di bawah: jumlah hook harus sama di setiap render, termasuk saat hasil pencarian kosong.
   useEffect(() => { // posisi kursor / sel yang sedang diketik dilaporkan (dipakai tampilan live untuk menunjukkan kursor admin)
     if (!onCursor) return
@@ -369,7 +372,7 @@ export default function DataTable({ rows, cols: baseCols, editable = [], editing
               </thead>
               <tbody>
                 {vis.slice(sg.start, sg.end).map((r, k) => { const i = sg.start + k
-                  const pk = onPack && <button className={'packbtn' + (r.packed ? ' on' : '')} title={r.packed ? 'Sudah dipacking (klik untuk membatalkan)' : 'Tandai sudah dipacking'} aria-label={'Tag packing baris ' + (idx.get(r.id) + 1)} aria-pressed={!!r.packed} onClick={() => onPack(r)}><PackageCheck size={16} /></button>
+                  const pk = onPack && <button className={'packbtn' + (r.packed ? ' on' : '')} title={r.packed ? 'Sudah dipacking (klik untuk membatalkan)' : 'Tandai sudah dipacking'} aria-label={'Tag packing baris ' + (idx.get(r.id) + 1)} aria-pressed={!!r.packed} onClick={() => { setSel(null); onPack(r) }}><PackageCheck size={16} /></button>
                   return (
                   <tr key={r.id} className={(selected.includes(r.id) ? 'picked' : '') + (r.packed ? ' packed' : '')}>
                     {onPack && <td className="pk lpk">{pk}</td>}

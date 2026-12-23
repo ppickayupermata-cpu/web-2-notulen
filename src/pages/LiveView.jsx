@@ -51,7 +51,9 @@ export default function LiveView({ token, meeting = false }) { // meeting: link 
   const rowsAll = useMemo(() => (d?.rows || []).map((r) => { const dr = pr?.draft?.[r.id]; return dr ? { ...r, ...dr, _draft: Object.keys(dr) } : r }), [d])
   const cols = useMemo(() => colsFor(d?.group).filter((c) => c.key !== 'group' || rowsAll.some((r) => r.group)), [rowsAll, d?.group?.kind])
   const rows = useMemo(() => { const t = q.toLowerCase().split(/\s+/).filter(Boolean); return rowsAll.filter((r) => !t.length || t.every((w) => [r.so, r.po, r.productName, r.productCode, r.area, r.ket].join(' ').toLowerCase().includes(w))) }, [rowsAll, q])
-  const bySo = useMemo(() => { const m = new Map(); rows.forEach((r) => m.set(r.so, [...(m.get(r.so) || []), r])); return [...m] }, [rows])
+  const bySo = useMemo(() => { const m = new Map(); rows.forEach((r) => m.set(r.so, [...(m.get(r.so) || []), r])); // terpacking turun ke bawah, sama seperti di tabel admin
+    const done = (l) => l.every((r) => r.packed)
+    return [...m].map(([so, l]) => [so, [...l].sort((a, b) => !!a.packed - !!b.packed)]).sort((a, b) => done(a[1]) - done(b[1])) }, [rows])
   const hari = todayISO(), un = rowsAll.filter((r) => !r.packed)
   const nLate = un.filter((r) => r.target && r.target < hari && !r.kirim).length, nToday = un.filter((r) => r.target === hari).length
   const nDraft = Object.keys(pr?.draft || {}).length

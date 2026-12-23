@@ -6,10 +6,12 @@ import DataTable from '../components/DataTable.jsx'
 import { useConfirm } from '../components/ConfirmDialog.jsx'
 import { useData } from '../context/DataContext.jsx'
 import { filterGroups, filterRows } from '../utils/filter.js'
-import { PencilLine, ArrowLeft, Radio, Trash2, QrCode, Share2, Merge, ArrowRightLeft, Tag, FileSpreadsheet, Boxes, ArchiveRestore, PackageCheck } from 'lucide-react'
+import { PencilLine, ArrowLeft, Radio, Trash2, QrCode, Share2, Merge, ArrowRightLeft, Tag, FileSpreadsheet, Boxes, ArchiveRestore, PackageCheck, Archive } from 'lucide-react'
 import { colsFor, isCoAds } from '../config.js'
 import DataPulihan from './DataPulihan.jsx'
 import BarangJadi from './BarangJadi.jsx'
+import Close from './Close.jsx'
+import CloseDialog from '../components/CloseDialog.jsx'
 import Bantuan from '../components/Bantuan.jsx'
 import { useFill } from '../utils/useFill.js'
 import NotulenGabungan from '../components/NotulenGabungan.jsx'
@@ -23,7 +25,7 @@ const G0 = { container: '', buyer: '' }
 const I0 = { so: '', soItem: '', productCode: '' }
 
 export default function Monitoring({ by }) {
-  const { rows, groups, backups, finished, removeGroup, updateGroup, applyChanges, refresh, clearLabels } = useData()
+  const { rows, groups, backups, finished, removeGroup, updateGroup, applyChanges, refresh, clearLabels, closedGroups, closeGroups } = useData()
   useFill()   // hanya tabel yang punya scroll
   const [tab, setTabState] = useState(() => { try { return sessionStorage.getItem('pl_mon_tab') || 'all' } catch { return 'all' } }) // coads | all | pulih
   const setTab = (t) => { setTabState(t); setMsg(''); try { sessionStorage.setItem('pl_mon_tab', t) } catch { /* mode privat */ } }
@@ -34,6 +36,7 @@ export default function Monitoring({ by }) {
   const [openId, setOpenId] = useState(null)
   const [msg, setMsg] = useState('')
   const [moveId, setMoveId] = useState(null)
+  const [closeId, setCloseId] = useState(null) // container yang tombol Close-nya diklik
   const [nt, setNt] = useState(false)
   const { jump, setJump } = useUi()
   useEffect(() => { if (jump) { setNt(false); setOpenId(jump.groupId); setFi({ ...I0, so: jump.so || '' }); setJump(null) } }, [jump])
@@ -82,16 +85,18 @@ export default function Monitoring({ by }) {
   // ---- Daftar parent group ----
   const nCo = groups.filter(isCoAds).length
   const daftar = tab === 'coads' ? groups.filter(isCoAds) : groups
-  const shown = filterGroups(daftar, f)
+  const shown = filterGroups(daftar, f).reverse()   // upload terbaru paling atas
   const tabs = (
     <div className="montabs" role="tablist" aria-label="Pilihan tampilan Monitoring">
       <button role="tab" aria-selected={tab === 'coads'} className={tab === 'coads' ? 'on' : ''} onClick={() => setTab('coads')}><FileSpreadsheet size={15} /> Packlist CO ADS <i>{nCo}</i></button>
       <button role="tab" aria-selected={tab === 'all'} className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}><Boxes size={15} /> All Container <i>{groups.length}</i></button>
       <button role="tab" aria-selected={tab === 'pulih'} className={tab === 'pulih' ? 'on' : ''} onClick={() => setTab('pulih')}><ArchiveRestore size={15} /> Terpulihkan <i>{backups?.length || 0}</i></button>
       <button role="tab" aria-selected={tab === 'barang'} className={tab === 'barang' ? 'on' : ''} onClick={() => setTab('barang')}><PackageCheck size={15} /> Barang Jadi <i>{finished?.length || 0}</i></button>
+      <button role="tab" aria-selected={tab === 'close'} className={tab === 'close' ? 'on' : ''} onClick={() => setTab('close')}><Archive size={15} /> Close <i>{closedGroups.length}</i></button>
     </div>
   )
   if (tab === 'barang') return <><div className="toolbar"><h2 style={{ margin: 0 }}>Monitoring<Bantuan topik="barangjadi" /></h2></div>{tabs}<BarangJadi /></>
+  if (tab === 'close') return <><div className="toolbar"><h2 style={{ margin: 0 }}>Monitoring</h2></div>{tabs}<Close /></>
   if (tab === 'pulih') return <><div className="toolbar"><h2 style={{ margin: 0 }}>Monitoring<Bantuan topik="terpulihkan" /></h2></div>{tabs}<DataPulihan embedded /></>
   return (
     <>
@@ -109,10 +114,13 @@ export default function Monitoring({ by }) {
             <button className="btn sm" onClick={() => bukaTab('live')} title="Buka live meeting di tab baru (otomatis mengikuti container yang sedang dibuka host di Input)"><Radio size={14} /> Live</button>
             {groups.length > 1 && <button className="btn sm" onClick={() => setMoveId(g.id)} title="Masukkan data lama dari container ini ke container baru (pilih baris)"><ArrowRightLeft size={14} /> Pindah data</button>}
             {rows.some((r) => r.groupId === g.id && r.label) && <button className="btn sm" onClick={() => clearLabels(g.id)} title="Hapus label OLD / NEW di container ini"><Tag size={14} /> Hapus label</button>}
+            {!isCoAds(g) && <button className="btn sm" onClick={() => setCloseId(g.id)} title="Pindahkan container ke Close"><Archive size={14} /> Close</button>}
             {canDelete && <button className="btn sm danger" onClick={() => del(g)}><Trash2 size={14} /> Delete</button>}
           </>
         )}
       />
+      {closeId && <CloseDialog first={groups.find((g) => g.id === closeId)} groups={[...groups].reverse().filter((g) => !isCoAds(g))} onClose={() => setCloseId(null)}
+        onMove={async (ids) => { setCloseId(null); if (await closeGroups(ids)) setMsg(`${ids.length} container dipindahkan ke Close.`) }} />}
       {ng && <NotulenGabungan groups={groups} rows={rows} onClose={() => setNg(false)} />}
       {pa && <PantauAbsensi onClose={() => setPa(false)} />}
       {dialog}

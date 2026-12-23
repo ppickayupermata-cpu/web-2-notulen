@@ -96,10 +96,10 @@ export default async function handler(req, res) {
           db`delete from groups where id not in (select jsonb_array_elements_text(${gids}::jsonb))`,
           db`delete from rows where group_id in (select jsonb_array_elements_text(${gids}::jsonb))`,
           db`delete from schedules`,
-          db`insert into groups(id, container, buyer, packing_list_no, ship_date, status, revision, added_at, kind)
-             select x.id, x.container, x.buyer, x.packing_list_no, x.ship_date, x.status, x.revision, x.added_at, coalesce(x.kind, '')
-             from jsonb_to_recordset(${JSON.stringify(groups)}::jsonb) as x(id text, container text, buyer text, packing_list_no text, ship_date text, status text, revision text, added_at text, kind text)
-             on conflict (id) do update set container = excluded.container, buyer = excluded.buyer, packing_list_no = excluded.packing_list_no, ship_date = excluded.ship_date, status = excluded.status, revision = excluded.revision, added_at = excluded.added_at, kind = excluded.kind`,
+          db`insert into groups(id, container, buyer, packing_list_no, ship_date, status, revision, added_at, kind, closed_at)
+             select x.id, x.container, x.buyer, x.packing_list_no, x.ship_date, x.status, x.revision, x.added_at, coalesce(x.kind, ''), x.closed_at
+             from jsonb_to_recordset(${JSON.stringify(groups)}::jsonb) as x(id text, container text, buyer text, packing_list_no text, ship_date text, status text, revision text, added_at text, kind text, closed_at timestamptz)
+             on conflict (id) do update set container = excluded.container, buyer = excluded.buyer, packing_list_no = excluded.packing_list_no, ship_date = excluded.ship_date, status = excluded.status, revision = excluded.revision, added_at = excluded.added_at, kind = excluded.kind, closed_at = excluded.closed_at`,
           db`insert into rows(id, group_id, data) select x.id, x.group_id, x.data from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as x(id text, group_id text, data jsonb)`,
           db`insert into schedules(id, kind, group_id, row_ids, label, run_on, created_by, created_at)
              select x.id, x.kind, x.group_id, x.row_ids, x.label, x.run_on, x.created_by, x.created_at
@@ -111,6 +111,23 @@ export default async function handler(req, res) {
       case 'clientError': { // kesalahan di browser pengguna (dilaporkan otomatis) -> tampil di Riwayat
         await logQ(db, 'error', user.username, `${clip(b.message, 220)} @ ${clip(b.where, 100)} ${clip(b.stack, 150)}`.trim())
         return send(res, 200, { ok: true })
+      }
+
+      case 'closeGroups': { // pindahkan container upload biasa (bukan CO ADS) ke Close; jadwal hapusnya dibatalkan
+        const hit = await db`update groups set closed_at = now() where id in (select jsonb_array_elements_text(${ids(b.ids)}::jsonb)) and kind <> 'coads' and closed_at is null returning id, container`
+        if (!hit.length) return send(res, 400, { error: 'Tidak ada container yang bisa dipindahkan ke Close.' })
+        const gids = JSON.stringify(hit.map((x) => x.id))
+        await db.transaction([
+          db`delete from schedules where kind = 'container' and group_id in (select jsonb_array_elements_text(${gids}::jsonb))`,
+          db`delete from schedules s where s.kind = 'so' and exists (select 1 from jsonb_array_elements_text(s.row_ids) e(id) join rows r on r.id = e.id where r.group_id in (select jsonb_array_elements_text(${gids}::jsonb)))`,
+          ...hit.map((x) => logQ(db, 'barang', user.username, `Pindah ke Close: Container ${x.container}`, x.container)),
+        ])
+        return send(res, 200, { ok: true, closed: hit.length })
+      }
+      case 'openGroups': { // kembalikan dari Close ke Monitoring; hitungan hapus otomatis mulai lagi dari hari ini
+        const hit = await db`update groups set closed_at = null, added_at = ${todayTZ()} where id in (select jsonb_array_elements_text(${ids(b.ids)}::jsonb)) and closed_at is not null returning container`
+        if (hit.length) await db.transaction(hit.map((x) => logQ(db, 'barang', user.username, `Dibuka kembali dari Close: Container ${x.container}`, x.container)))
+        return send(res, 200, { ok: true, opened: hit.length })
       }
 
       case 'updateGroup': { // edit header parent group (hanya PPIC)
@@ -194,6 +211,7 @@ export default async function handler(req, res) {
         if (!hit.length) return send(res, 400, { error: 'Tidak ada baris yang bisa dikembalikan.' })
         const list = JSON.stringify(hit.map((x) => x.id))
         const [live] = await db`select id from groups where container = ${container}`
+        if ((await db`select 1 from groups where container = ${container} and closed_at is not null`).length) return send(res, 400, { error: `Container ${container} ada di Close. Buka kembali dulu.` })
         const gid = live?.id || randomUUID(), stmts = []
         if (!live) stmts.push(db`insert into groups(id, container, buyer, packing_list_no, ship_date, status, revision, added_at, kind) values (${gid}, ${container}, ${fg.buyer}, ${fg.packing_list_no}, ${fg.ship_date}, ${fg.status}, ${fg.revision}, ${todayTZ()}, ${kindOf(fg.kind)})`)
         stmts.push(
@@ -285,6 +303,7 @@ export default async function handler(req, res) {
           return { id: randomUUID(), data }
         })
         const stmts = []
+        if ((await db`select 1 from groups where container = ${container} and closed_at is not null`).length) return send(res, 400, { error: `Container ${container} ada di Close. Buka kembali dulu sebelum upload.` })
         const old = await db`select id from groups where container = ${container}`
         for (const o of old) {   // cadangan penuh (header + semua baris beserta isian & tag packing) sebelum diganti
           stmts.push(...await backupStmts(db, o.id, user.username, 'ganti'))

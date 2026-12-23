@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api.js'
 
 const Ctx = createContext()
@@ -111,9 +111,17 @@ export function DataProvider({ token, onUnauthorized, children }) {
   }
   const removeLogs = (ids) => act('removeLogs', { ids })
 
+  const closeGroups = (ids) => act('closeGroups', { ids })
+  const openGroups = (ids) => act('openGroups', { ids })
+  // container yang di-Close dipisah: tidak ikut muncul di Monitoring, Upload, Hapus Data, pencarian, dll.
+  const view = useMemo(() => {
+    const shut = new Set(db.groups.filter((g) => g.closedAt).map((g) => g.id))
+    return { ...db, groups: db.groups.filter((g) => !g.closedAt), rows: db.rows.filter((r) => !shut.has(r.groupId)), closedGroups: db.groups.filter((g) => g.closedAt), closedRows: db.rows.filter((r) => shut.has(r.groupId)) }
+  }, [db])
+
   return (
     <Ctx.Provider value={{
-      ...db, token, loading, error, clearError: () => setError(''), refresh, ask, saving, lastSaved, notice, clearNotice: () => setNotice(''),
+      ...view, closeGroups, openGroups, token, loading, error, clearError: () => setError(''), refresh, ask, saving, lastSaved, notice, clearNotice: () => setNotice(''),
       applyChanges, updateGroup, addRows, mergeRows, moveRows, finishRows, unfinishRows, finishedRows, clearLabels, backupInfo, snapshotInfo, restoreBackup, dropBackup, cellHistory, snapshotNow, dropSnapshot, restoreSnapshot, addGroup, removeGroup, removeRows, addSchedules, removeSchedule, setSettings, removeLogs,
     }}>
       {children}

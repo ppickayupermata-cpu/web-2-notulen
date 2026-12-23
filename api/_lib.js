@@ -56,6 +56,7 @@ export function ensureDb() {
       db`create table if not exists finished_groups (container text primary key, buyer text, packing_list_no text, ship_date text, status text, revision text, kind text not null default '', added_at text, updated_at timestamptz not null default now())`,
       db`create table if not exists finished_rows (seq bigserial, id text primary key, container text not null references finished_groups(container) on delete cascade, so text not null default '', data jsonb not null, moved_at timestamptz not null default now(), moved_by text not null default '')`,
       db`create index if not exists finished_rows_container_idx on finished_rows(container)`,
+      db`alter table groups add column if not exists closed_at timestamptz`,
       db`alter table absen_log add column if not exists confirmed boolean not null default false`,
       db`alter table absen_log add column if not exists confirmed_at timestamptz`,
     ]).catch((e) => { ready = null; throw e })
@@ -119,7 +120,7 @@ export function verifyToken(req) {
 export async function loadAll() {
   const db = getSql()
   const [g, r, s, l, st, bk, sn, fin] = await Promise.all([
-    db`select id, container, buyer, packing_list_no, ship_date, status, revision, added_at, kind from groups order by seq`,
+    db`select id, container, buyer, packing_list_no, ship_date, status, revision, added_at, kind, closed_at from groups order by seq`,
     db`select id, group_id, data from rows order by seq`,
     db`select id, kind, group_id, row_ids, label, run_on, created_by, created_at from schedules order by run_on`,
     db`select id, at, type, actor, detail, container from logs order by at desc limit 500`,
@@ -130,7 +131,7 @@ export async function loadAll() {
        from finished_groups g left join finished_rows r on r.container = g.container group by g.container order by max(r.moved_at) desc nulls last`,
   ])
   return {
-    groups: g.map((x) => ({ id: x.id, container: x.container, buyer: x.buyer, packingListNo: x.packing_list_no, shipDate: x.ship_date, status: x.status, revision: x.revision, addedAt: x.added_at, kind: x.kind || '' })),
+    groups: g.map((x) => ({ id: x.id, container: x.container, buyer: x.buyer, packingListNo: x.packing_list_no, shipDate: x.ship_date, status: x.status, revision: x.revision, addedAt: x.added_at, kind: x.kind || '', closedAt: x.closed_at || null })),
     rows: r.map((x) => ({ ...x.data, id: x.id, groupId: x.group_id })),
     schedules: s.map((x) => ({ id: x.id, kind: x.kind, groupId: x.group_id, rowIds: x.row_ids || [], label: x.label, date: x.run_on, by: x.created_by, createdAt: x.created_at })),
     logs: l.map((x) => ({ id: x.id, at: x.at, type: x.type, by: x.actor, detail: x.detail, container: x.container || '' })),
@@ -166,7 +167,7 @@ export async function pastikanLive(db, groupId) {
 // Seluruh container, baris (beserta isian & tag packing), jadwal, dan pengaturan. Disimpan 14 terakhir di database yang sama.
 export async function snapshot(db, kind = 'harian', by = 'Sistem') {
   const [g, r, s, st] = await Promise.all([
-    db`select id, container, buyer, packing_list_no, ship_date, status, revision, added_at, kind from groups order by seq`,
+    db`select id, container, buyer, packing_list_no, ship_date, status, revision, added_at, kind, closed_at from groups order by seq`,
     db`select id, group_id, data from rows order by seq`,
     db`select id, kind, group_id, row_ids, label, run_on, created_by, created_at from schedules order by run_on`,
     db`select value from settings where key = 'main'`,
@@ -214,7 +215,7 @@ export async function sweep() {
   if (cfg.autoDelete) {
     // container yang punya jadwal sendiri dikecualikan
     const old = await db`select g.id, g.container, g.buyer, (select count(*) from rows r where r.group_id = g.id)::int as n
-      from groups g where g.added_at::date + make_interval(months => ${cfg.months}) <= ${t}::date
+      from groups g where g.closed_at is null and g.added_at::date + make_interval(months => ${cfg.months}) <= ${t}::date
       and not exists (select 1 from schedules s where s.kind = 'container' and s.group_id = g.id)`
     for (const g of old) {
       stmts.push(...await backupStmts(db, g.id, 'Sistem', 'hapus'), db`delete from groups where id = ${g.id}`,
